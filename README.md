@@ -10,7 +10,7 @@ content — using only free components, end to end.
 |---|---|---|
 | Embeddings | `sentence-transformers` (runs locally) | $0 — no API calls |
 | Vector store | ChromaDB (local folder on disk) | $0 — no hosted service |
-| Answer generation | Groq API (`llama-3.3-70b-versatile` etc.) | $0 — free tier, no credit card |
+| Answer generation | Groq API (`openai/gpt-oss-120b` etc.) | $0 — free tier, no credit card |
 
 Groq's free tier has **no per-token charge and no credits system** — it's gated
 purely by rate limits (roughly 30 requests/minute and ~1,000 requests/day per
@@ -79,15 +79,13 @@ Then open the URL Streamlit prints (usually `http://localhost:8501`).
   as context per question. Fewer chunks = fewer tokens per request = less
   likely to bump into Groq's per-minute token limit.
 - **Model** — all options are free on Groq:
-  - `llama-3.3-70b-versatile` — best overall quality, good default
-  - `llama-3.1-8b-instant` — fastest, lightest, best if you're hitting rate limits
-  - `openai/gpt-oss-120b` — larger open-weight alternative
-  - `qwen/qwen3-32b` — another solid open-weight option
+  - `openai/gpt-oss-120b` — best overall quality, good default
+  - `openai/gpt-oss-20b` — fastest, lightest, best if you're hitting rate limits
 
 ## Staying within the free tier
 
 - If you see a rate-limit message, wait ~60 seconds or switch to
-  `llama-3.1-8b-instant`, which has lighter limits.
+  `openai/gpt-oss-20b`, which has lighter limits.
 - Keep "chunks to retrieve" lower (3–5) for shorter questions — this reduces
   tokens per request and helps you stay under the per-minute token cap.
 - Rate limits apply per Groq account, not per API key — creating multiple
@@ -97,9 +95,9 @@ Then open the URL Streamlit prints (usually `http://localhost:8501`).
 
 - This is a single-user, local-first setup — the vector DB is a local folder,
   not a hosted service.
-- Groq only serves open-weight models (Llama, Qwen, GPT-OSS, etc.) — there's
+- Groq only serves open-weight models (GPT-OSS, Llama, Qwen, etc.) — there's
   no proprietary model option through Groq specifically, but quality on RAG
-  Q&A tasks is strong, especially with `llama-3.3-70b-versatile`.
+  Q&A tasks is strong, especially with `openai/gpt-oss-120b`.
 - Very large PDFs (hundreds of pages) will take a while to embed on first
   ingestion since embedding runs on CPU by default. If you have a GPU
   available, `sentence-transformers` will use it automatically.

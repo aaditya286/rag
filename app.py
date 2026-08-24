@@ -141,7 +141,6 @@ with st.sidebar:
         [
             "openai/gpt-oss-120b",   # strongest general-purpose free model
             "openai/gpt-oss-20b",    # lighter/faster, good if you hit rate limits
-            "qwen/qwen3-32b",
         ],
         index=0,
         help="All models on Groq's free tier are $0 — you're only bound by rate limits, not cost.",
