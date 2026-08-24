@@ -25,6 +25,44 @@ from openai import OpenAI
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
+# Groq's free tier caps a single request at 8,000 tokens per minute, counting
+# the prompt plus `max_tokens` — so the answer budget has to be whatever is
+# left after the context block, not a fixed constant.
+GROQ_FREE_TIER_TPM = 8000
+TPM_SAFETY_MARGIN = 800
+MIN_ANSWER_TOKENS = 512
+
+# How much of that per-request budget the retrieved context may occupy. The
+# rest is left for the answer, which for table-style questions ("list all the
+# marks from every semester") is easily as long as the context itself.
+MAX_CONTEXT_TOKENS = 3000
+
+# Prior turns are replayed for continuity, but a couple of long tabular answers
+# would otherwise consume the whole request budget on their own.
+MAX_HISTORY_MESSAGES = 4
+MAX_HISTORY_CHARS = 800
+
+
+def _estimate_tokens(text: str) -> int:
+    """
+    Rough character-based token estimate. Deliberately pessimistic (3 chars per
+    token rather than the usual ~4): the tabular, number-heavy text this app
+    ingests tokenizes far denser than prose, and underestimating here means the
+    request is rejected outright for exceeding the per-minute token limit.
+    """
+    return -(-len(text) // 3)
+
+
+def _answer_token_budget(prompt_text: str) -> int:
+    """
+    Largest `max_tokens` that keeps prompt + completion under the free-tier
+    per-request limit. Long tabular answers (every subject's marks across six
+    semesters) need every token available, and gpt-oss reasoning tokens are
+    billed against the same budget, so squeeze out as much as fits.
+    """
+    remaining = GROQ_FREE_TIER_TPM - TPM_SAFETY_MARGIN - _estimate_tokens(prompt_text)
+    return max(MIN_ANSWER_TOKENS, remaining)
+
 
 # --------------------------------------------------------------------------
 # Data classes
@@ -499,7 +537,55 @@ Rules:
 - If the context doesn't contain enough information to answer, say so clearly instead of guessing.
 - When you use information from a source, cite it inline like [source_filename].
 - Be concise and direct. Don't pad your answer with unnecessary preamble.
+- When asked to list or tabulate items (e.g. marks for every semester), include
+  every matching row from every source in the context. Never abbreviate the
+  list, sample it, or say the rest follow the same pattern.
 """
+
+
+def fit_chunks_to_context_budget(
+    chunks: List[RetrievedChunk],
+    max_tokens: int = MAX_CONTEXT_TOKENS,
+) -> List[RetrievedChunk]:
+    """
+    Drop the lowest-value chunks until the context fits the per-request token
+    budget, taking one chunk per source in round-robin order so a document
+    never loses its representation entirely to a chunk-heavy neighbour. Without
+    this, a question spanning many documents builds a context so large that
+    Groq rejects the request outright, or leaves no room for the answer, which
+    then arrives truncated mid-table.
+    """
+    by_source: Dict[str, List[RetrievedChunk]] = {}
+    for c in chunks:
+        by_source.setdefault(c.source, []).append(c)
+
+    order: List[RetrievedChunk] = []
+    while any(by_source.values()):
+        for source_chunks in by_source.values():
+            if source_chunks:
+                order.append(source_chunks.pop(0))
+
+    kept: Set[int] = set()
+    used = 0
+    for c in order:
+        cost = _estimate_tokens(c.text) + 16  # + the [Source: ...] header line
+        if used + cost > max_tokens and kept:
+            break
+        used += cost
+        kept.add(id(c))
+
+    return [c for c in chunks if id(c) in kept]
+
+
+def trim_chat_history(history: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """Keep only the most recent turns, each shortened, to protect the budget."""
+    trimmed = []
+    for m in history[-MAX_HISTORY_MESSAGES:]:
+        content = m["content"]
+        if len(content) > MAX_HISTORY_CHARS:
+            content = content[:MAX_HISTORY_CHARS] + " ..."
+        trimmed.append({"role": m["role"], "content": content})
+    return trimmed
 
 
 def build_context_block(chunks: List[RetrievedChunk]) -> str:
@@ -523,7 +609,7 @@ def generate_answer(
     """
     client = OpenAI(api_key=api_key, base_url=GROQ_BASE_URL)
 
-    context_block = build_context_block(retrieved_chunks)
+    context_block = build_context_block(fit_chunks_to_context_budget(retrieved_chunks))
 
     user_content = f"""Context from uploaded documents:
 
@@ -532,13 +618,22 @@ def generate_answer(
 Question: {question}"""
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    messages.extend(chat_history or [])
+    messages.extend(trim_chat_history(chat_history or []))
     messages.append({"role": "user", "content": user_content})
 
     response = client.chat.completions.create(
         model=model,
-        max_tokens=1500,
+        max_tokens=_answer_token_budget(
+            "".join(m["content"] for m in messages)
+        ),
         messages=messages,
     )
 
-    return response.choices[0].message.content or ""
+    choice = response.choices[0]
+    answer = choice.message.content or ""
+    if choice.finish_reason == "length":
+        answer += (
+            "\n\n_⚠️ This answer hit the model's output limit and is cut off. "
+            "Ask about fewer documents at a time (e.g. one semester per question)._"
+        )
+    return answer
