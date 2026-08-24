@@ -1,0 +1,9 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment variables / API keys
+.env
+
+# Chroma vector database
+chroma_db/
