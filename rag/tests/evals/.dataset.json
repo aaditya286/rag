@@ -1,0 +1,32 @@
+[
+  {
+    "input": "What are the main topics covered across the uploaded documents?"
+  },
+  {
+    "input": "Give a concise summary of the key points from the documents."
+  },
+  {
+    "input": "Which documents are in the knowledge base, and what does each one cover?"
+  },
+  {
+    "input": "What are the most important facts or figures stated in the documents?"
+  },
+  {
+    "input": "Are there any dates, deadlines, or time periods mentioned in the documents?"
+  },
+  {
+    "input": "What conclusions or results are reported in the documents?"
+  },
+  {
+    "input": "Do the documents mention any names, people, or organizations? If so, list them."
+  },
+  {
+    "input": "Identify a theme that is shared across more than one document."
+  },
+  {
+    "input": "Pick one question these documents can answer and provide the answer, citing the source."
+  },
+  {
+    "input": "Based only on the documents, what would you tell someone encountering this material for the first time?"
+  }
+]

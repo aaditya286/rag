@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rag",
+      "runtimeExecutable": "C:\\Users\\Aditya\\AppData\\Local\\Python\\bin\\python.exe",
+      "runtimeArgs": [
+        "-c",
+        "import os,runpy,sys; os.chdir('C:/Users/Aditya/Desktop/project/rag/rag'); sys.argv=['streamlit','run','app.py','--server.port','8502','--server.headless','true','--server.address','localhost']; runpy.run_module('streamlit', run_name='__main__')"
+      ],
+      "port": 8502
+    }
+  ]
+}
